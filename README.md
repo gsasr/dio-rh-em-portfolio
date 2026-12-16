@@ -11,7 +11,7 @@ Projeto HR Tech Portfolio AI: transforme sua experiência em RH em projetos que 
 5. Entre ou crie uma conta por e-mail para guardar perfil, competências e cases no Lovable Cloud. Se solicitado, confirme seu e-mail antes de entrar.
 6. Revise o case e confirme **Publicar case** para expor seus campos e o nome do autor. **Tornar privado** retira a publicação. A exclusão exige confirmação.
 
-Inclui dashboard, biblioteca com busca/filtros, perfil editável, mapa de competências autodeclarado, portfólio público e checklist de privacidade. O Mentor AI usa respostas locais pré-definidas: não chama LLM nem envia mensagens a provedores.
+Inclui dashboard, biblioteca com busca/filtros, perfil editável, mapa de competências autodeclarado, portfólio público e checklist de privacidade. O Mentor AI inclui uma demonstração local com respostas predefinidas e um formulário autenticado para gerar cases com IA quando o fluxo estiver configurado.
 
 ## Arquitetura e armazenamento
 
@@ -44,14 +44,26 @@ Configure as variáveis fornecidas pelo ambiente Lovable Cloud: `SUPABASE_URL`, 
 - Recrutamento significa apoio administrativo a requisitos e roteiros, nunca ranking, seleção ou decisão sobre pessoas.
 - Templates são fictícios. Indicadores e metas são simulados/esperados, não resultados comprovados. Cases reais são autodeclarados e não auditados.
 - Publicação é explícita e inclui todos os campos do case e o nome do autor. Cargo e bio não são publicados. Cópias já realizadas por terceiros não desaparecem ao retirar a publicação.
-- O MVP não implementa recuperação de senha, exclusão de conta, migração automática dos cases da demonstração para uma conta, uploads ou integrações externas.
+- O MVP não implementa recuperação de senha, exclusão de conta, migração automática dos cases da demonstração para uma conta ou uploads.
 - O isolamento dos cases privados foi verificado entre duas contas e sem login. O checklist dentro do app é orientativo. Antes de um lançamento, revise a confirmação de e-mail, a exposição dos campos publicados e a retenção de dados.
-- A integração de IA futura deve usar uma função de servidor autenticada, validação, proteção de segredos e supervisão humana. Atualmente não existe chamada a LLM.
+- A geração com IA exige autenticação e confirmação de que o cenário é fictício. O app valida os campos e a resposta. O webhook e sua credencial ficam no servidor. Revise a resposta antes de incorporá-la ao case.
 
 ## Validação para a DIO
 
 O [registro de validação](VALIDACAO-DIO.md) reúne os testes de cadastro, confirmação de e-mail, persistência, isolamento e segurança na prévia do Lovable. A demonstração usa dados sintéticos.
 
-## Roadmap n8n — não conectado
+## Desafio de automação com n8n
 
-Eventos futuros: `project.created`, `portfolio.published` e `onboarding.completed`. Antes de ativar: definir payload mínimo sem dados sensíveis, autenticar/verificar o destinatário, implementar idempotência e tratamento de falhas e obter credenciais pelo gerenciamento seguro de segredos. Nenhum webhook ou envio externo está ativo.
+O formulário **Gerar um case com IA** envia apenas a área de RH, o problema, o objetivo e um identificador aleatório do pedido a um Webhook autenticado. O AI Agent retorna uma proposta de case, uma métrica de sucesso e um primeiro experimento. O fluxo registra o pedido e a resposta em uma planilha privada e devolve os três campos para a tela. Nome, e-mail e conteúdo de outros cases ficam fora do payload.
+
+Importe [o fluxo do Mentor AI](n8n/mentor-rh.workflow.json) no n8n. A mensagem de sistema está em **Mentor AI → Options → System Message**. Conecte as credenciais do modelo e do Google Sheets. Crie uma aba `Histórico` com esta primeira linha:
+
+```text
+requestId,area,problem,objective,proposta,metrica,experimento,executadoEm
+```
+
+Configure Header Auth no Webhook com o nome `X-Mentor-Secret` e um segredo aleatório. No Lovable, configure `MENTOR_WEBHOOK_SECRET` com o mesmo valor e `MENTOR_WEBHOOK_URL` com o endereço HTTPS de produção do webhook. Ambos são segredos do servidor. No nó Google Sheets, selecione sua planilha e mantenha os valores como texto bruto. O fluxo grava a linha antes de responder.
+
+**Custo por uso.** O n8n registrou 449 tokens de entrada em cada execução, com 144 tokens de saída no cenário de Onboarding e 185 em People Analytics. Pelo [preço da API direta do Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/pricing), esses consumos equivalem a US$ 0,000328 e US$ 0,000390 em custo de modelo, respectivamente. Os testes usaram créditos de demonstração do n8n. A equivalência em dólares exclui cobranças do Gateway, hospedagem, impostos e repetições. O preço de referência é R$ 0,50 por geração, sujeito à validação do volume e do custo de operação.
+
+**Publicação e evidências.** O [RH em Portfólio](https://people-skills-portfolio.lovable.app) e o fluxo autenticado estão publicados. Em 16/12/2026, as execuções manuais nº 1 (Onboarding, 8,038 s) e nº 2 (People Analytics, 6,542 s) passaram pelo Gemini e gravaram as respostas em uma planilha privada. A execução nº 3 validou a chamada autenticada ao webhook de produção com HTTP 200. A execução nº 4 foi acionada pela prévia autenticada do Lovable e devolveu os três campos na tela. A URL pública ainda apresentou erro ao gerar o case e precisa de validação antes da entrega. O código do Mentor passou em 11 testes locais, na verificação TypeScript e no build de produção.
