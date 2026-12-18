@@ -10,6 +10,8 @@ export const generateMentorCase = createServerFn({ method: 'POST' })
     return parsed.data;
   })
   .handler(async ({ data }) => {
+    let stage: 'configuration' | 'transport' | 'http' | 'response' = 'configuration';
+    let status: number | undefined;
     try {
       const webhook = process.env['MENTOR_WEBHOOK_URL'];
       const secret = process.env['MENTOR_WEBHOOK_SECRET'];
@@ -17,6 +19,7 @@ export const generateMentorCase = createServerFn({ method: 'POST' })
       const url = new URL(webhook);
       if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
 
+      stage = 'transport';
       const response = await fetch(url.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Mentor-Secret': secret },
@@ -27,13 +30,18 @@ export const generateMentorCase = createServerFn({ method: 'POST' })
           objective: data.objective,
         }),
         signal: AbortSignal.timeout(20_000),
-        redirect: 'error',
+        // Workers accept manual mode, which prevents forwarding the secret to a redirect target.
+        redirect: 'manual',
       });
+      stage = 'http';
+      status = response.status;
       if (!response.ok) throw new Error();
+      stage = 'response';
       const parsed = mentorResponseSchema.safeParse(await response.json());
       if (!parsed.success) throw new Error();
       return parsed.data;
     } catch {
+      console.warn('[mentor] Não foi possível concluir o pedido', { stage, status });
       throw new Error(mentorError);
     }
   });
