@@ -59,7 +59,7 @@ describe('Contrato do Mentor real', () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
     const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
       expect(init?.method).toBe('POST');
-      expect(init?.redirect).toBe('error');
+      expect(init?.redirect).toBe('manual');
       const body = JSON.parse(init?.body as string);
       expect(Object.keys(body).sort()).toEqual(['area', 'objective', 'problem', 'requestId']);
       expect(body).toMatchObject({ area: input.area, problem: input.problem, objective: input.objective });
@@ -93,7 +93,7 @@ describe('Contrato do Mentor real', () => {
   it('retorna erro genérico para falha, timeout, JSON inválido e resposta fora do contrato', async () => {
     vi.stubEnv('MENTOR_WEBHOOK_URL', 'https://mentor.example.test');
     vi.stubEnv('MENTOR_WEBHOOK_SECRET', 'test-only-credential');
-    for (const response of [new Response('', { status: 500 }), new Response('not-json'), new Response(JSON.stringify({ proposta: 'texto' }))]) {
+    for (const response of [new Response('', { status: 307, headers: { Location: 'https://other.example.test' } }), new Response('', { status: 500 }), new Response('not-json'), new Response(JSON.stringify({ proposta: 'texto' }))]) {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
       await expect(handler({ data: input })).rejects.toThrow(mentorError);
     }
